@@ -1,0 +1,42 @@
+name: Build Worship Board
+on: [push, workflow_dispatch]
+jobs:
+  windows:
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+      - name: Get ASIO driver SDK
+        shell: bash
+        continue-on-error: true
+        run: |
+          curl -fL -o asio.zip https://www.steinberg.net/asiosdk
+          unzip -q asio.zip -d asio
+      - name: Build
+        shell: bash
+        run: |
+          H=$(find asio -name asio.h -path '*common*' 2>/dev/null | head -1 || true)
+          EXTRA=""
+          if [ -n "$H" ]; then EXTRA="-DASIO_SDK_DIR=$PWD/$(dirname "$(dirname "$H")")"; else echo "::warning::Built without ASIO"; fi
+          cmake -B build $EXTRA
+          cmake --build build --config Release --target WorshipBoard_All --parallel
+      - uses: actions/upload-artifact@v4
+        with:
+          name: WorshipBoard-Windows
+          path: |
+            build/WorshipBoard_artefacts/Release/Standalone
+            build/WorshipBoard_artefacts/Release/VST3
+  mac:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build
+        run: |
+          cmake -B build -DCMAKE_BUILD_TYPE=Release "-DCMAKE_OSX_ARCHITECTURES=arm64;x86_64"
+          cmake --build build --config Release --target WorshipBoard_All --parallel 3
+          cd build/WorshipBoard_artefacts/Release
+          codesign --force --deep -s - "Standalone/Worship Board.app" "VST3/Worship Board.vst3" "AU/Worship Board.component"
+          zip -qry ../../../WorshipBoard-Mac.zip Standalone VST3 AU
+      - uses: actions/upload-artifact@v4
+        with:
+          name: WorshipBoard-Mac
+          path: WorshipBoard-Mac.zip
